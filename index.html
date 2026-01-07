@@ -1,0 +1,277 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>Smart Todo + Focus Timer</title>
+
+  <style>
+    :root {
+      --bg: #0f172a;
+      --card: #020617;
+      --accent: #38bdf8;
+      --text: #e5e7eb;
+      --muted: #64748b;
+      --success: #22c55e;
+    }
+
+    * {
+      box-sizing: border-box;
+      font-family: system-ui, sans-serif;
+    }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      background: linear-gradient(135deg, #020617, #020617);
+      color: var(--text);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .app {
+      width: 380px;
+      background: var(--card);
+      border-radius: 18px;
+      padding: 20px;
+      box-shadow: 0 20px 60px rgba(0,0,0,.6);
+    }
+
+    h1 {
+      text-align: center;
+      margin-bottom: 16px;
+      font-size: 1.4rem;
+    }
+
+    /* Todo input */
+    .add {
+      display: flex;
+      gap: 8px;
+    }
+
+    input {
+      flex: 1;
+      padding: 10px;
+      border-radius: 10px;
+      border: none;
+      outline: none;
+      background: #020617;
+      color: var(--text);
+    }
+
+    button {
+      border: none;
+      border-radius: 10px;
+      padding: 10px 14px;
+      background: var(--accent);
+      color: #020617;
+      cursor: pointer;
+      font-weight: 600;
+    }
+
+    /* Todo list */
+    ul {
+      list-style: none;
+      padding: 0;
+      margin: 16px 0;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    li {
+      background: #020617;
+      padding: 10px;
+      border-radius: 10px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    li.done span {
+      text-decoration: line-through;
+      color: var(--muted);
+    }
+
+    li span {
+      cursor: pointer;
+      flex: 1;
+    }
+
+    .delete {
+      background: none;
+      color: #ef4444;
+      font-size: 18px;
+    }
+
+    /* Filters */
+    .filters {
+      display: flex;
+      justify-content: space-between;
+      font-size: 0.85rem;
+      margin-bottom: 12px;
+    }
+
+    .filters span {
+      cursor: pointer;
+      color: var(--muted);
+    }
+
+    .filters .active {
+      color: var(--accent);
+    }
+
+    /* Timer */
+    .timer {
+      margin-top: 16px;
+      padding-top: 16px;
+      border-top: 1px solid #020617;
+      text-align: center;
+    }
+
+    .time {
+      font-size: 2rem;
+      margin-bottom: 10px;
+    }
+
+    .running {
+      color: var(--success);
+    }
+  </style>
+</head>
+
+<body>
+  <div class="app">
+    <h1>Smart Todo</h1>
+
+    <div class="add">
+      <input id="input" placeholder="New task..." />
+      <button id="addBtn">+</button>
+    </div>
+
+    <div class="filters">
+      <span data-filter="all" class="active">All</span>
+      <span data-filter="active">Active</span>
+      <span data-filter="done">Done</span>
+    </div>
+
+    <ul id="list"></ul>
+
+    <div class="timer">
+      <div id="time" class="time">25:00</div>
+      <button id="timerBtn">Start Focus</button>
+    </div>
+  </div>
+
+  <script>
+    // ===== Todo Logic =====
+    const input = document.getElementById("input");
+    const addBtn = document.getElementById("addBtn");
+    const list = document.getElementById("list");
+    const filters = document.querySelectorAll(".filters span");
+
+    let todos = JSON.parse(localStorage.getItem("todos")) || [];
+    let filter = "all";
+
+    function save() {
+      localStorage.setItem("todos", JSON.stringify(todos));
+    }
+
+    function render() {
+      list.innerHTML = "";
+
+      todos
+        .filter(t =>
+          filter === "all" ||
+          (filter === "active" && !t.done) ||
+          (filter === "done" && t.done)
+        )
+        .forEach((todo, i) => {
+          const li = document.createElement("li");
+          if (todo.done) li.classList.add("done");
+
+          const span = document.createElement("span");
+          span.textContent = todo.text;
+          span.onclick = () => {
+            todo.done = !todo.done;
+            save();
+            render();
+          };
+
+          const del = document.createElement("button");
+          del.textContent = "×";
+          del.className = "delete";
+          del.onclick = () => {
+            todos.splice(i, 1);
+            save();
+            render();
+          };
+
+          li.append(span, del);
+          list.appendChild(li);
+        });
+    }
+
+    addBtn.onclick = () => {
+      if (!input.value.trim()) return;
+      todos.push({ text: input.value, done: false });
+      input.value = "";
+      save();
+      render();
+    };
+
+    filters.forEach(f => {
+      f.onclick = () => {
+        filters.forEach(x => x.classList.remove("active"));
+        f.classList.add("active");
+        filter = f.dataset.filter;
+        render();
+      };
+    });
+
+    render();
+
+    // ===== Focus Timer =====
+    const timeEl = document.getElementById("time");
+    const timerBtn = document.getElementById("timerBtn");
+
+    let seconds = 1500;
+    let running = false;
+    let interval;
+
+    function updateTime() {
+      const m = String(Math.floor(seconds / 60)).padStart(2, "0");
+      const s = String(seconds % 60).padStart(2, "0");
+      timeEl.textContent = `${m}:${s}`;
+    }
+
+    timerBtn.onclick = () => {
+      if (running) {
+        clearInterval(interval);
+        running = false;
+        timerBtn.textContent = "Start Focus";
+        timeEl.classList.remove("running");
+        return;
+      }
+
+      running = true;
+      timerBtn.textContent = "Stop";
+      timeEl.classList.add("running");
+
+      interval = setInterval(() => {
+        seconds--;
+        updateTime();
+        if (seconds <= 0) {
+          clearInterval(interval);
+          alert("Focus session complete!");
+          seconds = 1500;
+          updateTime();
+          running = false;
+        }
+      }, 1000);
+    };
+
+    updateTime();
+  </script>
+</body>
+</html>
